@@ -1,69 +1,20 @@
 #!/usr/bin/env python3
-"""痕迹采集 CLI：读会话痕迹 → 结构化 turn → 聚合 bucket → 晋升事件。
-
-设计约束（见 references/schema.md 的适配器与隐私）：
-- 本脚本**纯标准库**，**不调用任何 LLM**，**不联网**。LLM 那一段走文件契约。
-- `.trace/` 与 `.index/` 都是**派生数据**，可整体删除重算。
-- `render_views()` 永不读 `.trace/`。
-
-子命令：
-    survey    只打印分桶统计，零写入
-    collect   写 .trace/ + .index/rollup/ + checkpoints
-    promote   把「台账零覆盖」的 bucket 晋升为事件
-    prune     删除 .trace/ 里指定日期之前的记录
-"""
-
+"""Survey local metadata or index an explicitly selected JSONL file. No network or model calls."""
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import json
 import os
 import sys
-from collections import Counter, defaultdict
+from collections import Counter
 from pathlib import Path
-from typing import Any, Dict, Iterable, Iterator, List, Optional, Sequence, Tuple
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import change_journal as cj  # noqa: E402
 import trace_sources as ts  # noqa: E402
-
-
-TRACE_DIR = ".trace"
-INDEX_DIR = ".index"
-CHECKPOINT_DIR = f"{INDEX_DIR}/checkpoints"
-ROLLUP_DIR = f"{INDEX_DIR}/rollup"
-
-
-def local_date(occurred_at: str) -> str:
-    """UTC ISO → 本地日期（YYYY-MM-DD）。拿不到就空串。"""
-    if not occurred_at:
-        return ""
-    try:
-        parsed = dt.datetime.fromisoformat(occurred_at.replace("Z", "+00:00"))
-    except ValueError:
-        return ""
-    return parsed.astimezone().strftime("%Y-%m-%d")
-
-
-def bucket_id(agent: str, session_id: str, day: str) -> str:
-    return f"{agent}:{session_id}:{day}"
-
-
-def _load_checkpoints(root: Path, agent: str) -> Dict[str, int]:
-    path = root / CHECKPOINT_DIR / f"{agent}.json"
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    offsets = payload.get("offsets")
-    return {str(k): int(v) for k, v in offsets.items()} if isinstance(offsets, dict) else {}
-
-
-# --------------------------------------------------------------------------
-# survey —— 只读，零写入
-# --------------------------------------------------------------------------
+import journal_turns as jt  # noqa: E402
+TRACE_DIR = "turns"
 
 
 def cmd_survey(args: argparse.Namespace) -> int:
@@ -110,41 +61,60 @@ def cmd_survey(args: argparse.Namespace) -> int:
     return 0
 
 
-# --------------------------------------------------------------------------
-# 其余子命令在 P1–P4 落地
-# --------------------------------------------------------------------------
+
+def current_file():
+    """Resolve an explicit --current request to exactly one local Codex session."""
+    sid = cj.safe_id(os.environ.get("CODEX_THREAD_ID") or os.environ.get("CODEX_SESSION_ID"), "session")
+    if not sid:
+        raise cj.JournalError("no current Codex session; supply --file instead")
+    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+    matches = [p for folder in ("sessions", "archived_sessions")
+               for p in (home / folder).rglob("*.jsonl") if p.name.endswith("-" + sid + ".jsonl")]
+    if len(matches) != 1:
+        raise cj.JournalError("cannot resolve one current Codex transcript; supply --file")
+    return matches[0]
 
 
-def cmd_not_implemented(args: argparse.Namespace) -> int:
-    print(f"{args.command} 尚未实现（计划里属于后续阶段）", file=sys.stderr)
-    return 3
-
-
-def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="trace_collect", description=__doc__)
-    parser.add_argument("--root", default=None, help="台账根目录（缺省用 CHANGE_JOURNAL_ROOT 或内置默认）")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root")
     sub = parser.add_subparsers(dest="command", required=True)
-
-    sub.add_parser("survey", help="只打印分桶统计，零写入").set_defaults(func=cmd_survey)
-
-    for name, help_text in (
-        ("collect", "写 .trace/ + .index/rollup/ + checkpoints"),
-        ("promote", "把台账零覆盖的 bucket 晋升为事件"),
-        ("prune", "删除 .trace/ 里指定日期之前的记录"),
-    ):
-        parser_sub = sub.add_parser(name, help=help_text)
-        parser_sub.set_defaults(func=cmd_not_implemented)
-
-    return parser
-
-
-def main(argv: Optional[Sequence[str]] = None) -> int:
-    parser = build_parser()
+    sub.add_parser("survey", help="Read metadata across supported local sources without writing")
+    collect = sub.add_parser("collect", help="Index a single explicitly selected transcript")
+    collect.add_argument("--keep-visible", action="store_true", help="Also retain visible text locally in plaintext")
+    replay = sub.add_parser("replay", help="Return visible messages from a file or a retained clip")
+    replay.add_argument("ref")
+    search = sub.add_parser("search", help="Search visible text in one input file or retained clips")
+    search.add_argument("--find", required=True)
+    search.add_argument("--limit", type=int, default=5)
+    for action in (collect, search, replay):
+        source = action.add_mutually_exclusive_group(required=action is collect)
+        source.add_argument("--file", type=Path)
+        source.add_argument("--current", action="store_true", help="Resolve the current Codex session only")
+    for action in (collect, search, replay):
+        action.add_argument("--agent", required=action is not replay, default="codex", choices=["codex", "claude-code"])
+        action.add_argument("--profile-id", default="")
+        action.add_argument("--host-id", default="")
     args = parser.parse_args(argv)
+    root = cj.root_from(args.root)
     try:
-        return args.func(args)
-    except cj.JournalError as exc:
-        print(json.dumps({"ok": False, "error": str(exc)}, ensure_ascii=False), file=sys.stderr)
+        if args.command == "survey":
+            return cmd_survey(args)
+        if args.current:
+            if getattr(args, "agent", "codex") != "codex":
+                raise cj.JournalError("--current is specific to Codex")
+            args.file = current_file()
+        if args.command == "collect":
+            result = jt.collect(root, args.file, args.agent, args.profile_id, args.keep_visible, args.host_id)
+        elif args.command == "search":
+            result = jt.search(root, args)
+        else:
+            result = jt.replay(root, args.ref, args.file, args.agent, args.host_id, args.profile_id)
+        sys.stdout.buffer.write((json.dumps(result, ensure_ascii=False) + "\n").encode("utf-8"))
+        return 0
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as exc:
+        reason = str(exc) if isinstance(exc, cj.JournalError) else type(exc).__name__
+        print(json.dumps({"ok": False, "error": reason}), file=sys.stderr)
         return 2
 
 

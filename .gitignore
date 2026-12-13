@@ -24,3 +24,9 @@ backups/
 *.sqlite-*
 *.db
 *.db-*
+
+# Private conversation metadata, opt-in text and manifests
+turns/
+clips/
+*.jsonl
+*.seal.json

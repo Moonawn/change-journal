@@ -101,7 +101,7 @@ class ChangeJournalTests(unittest.TestCase):
         self.assertEqual(cj.status(self.root)["pending"], 1)
 
     def test_secret_is_redacted_and_path_traversal_is_rejected(self):
-        raw_secret = "sk-abcdefghijklmnopqrstuvwxyz123456"
+        raw_secret = "sk-" + "example" * 5
         result = self.record(summary=f"迁移凭据 {raw_secret}")
         event_text = Path(result["event_path"]).read_text(encoding="utf-8")
         self.assertNotIn(raw_secret, event_text)
@@ -165,7 +165,7 @@ class CodexHookTests(unittest.TestCase):
         self.temp.cleanup()
 
     def test_observe_then_stop_creates_one_sanitized_fallback(self):
-        raw_secret = "sk-abcdefghijklmnopqrstuvwxyz123456"
+        raw_secret = "sk-" + "example" * 5
         payload = dict(
             self.base,
             tool_name="apply_patch",

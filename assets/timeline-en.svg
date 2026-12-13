@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 600" width="1440" height="600" role="img" aria-labelledby="title desc" lang="en">
+<title id="title">Can passengers board when the pier goes offline?</title>
+<desc id="desc">A shared goal forks into server checks and offline verification. A later decision combines both paths.</desc>
+<defs>
+<linearGradient id="paper" x1="0" x2=".85" y1=".1" y2=".95"><stop stop-color="#f6e8dd"/><stop offset=".42" stop-color="#fffaf1"/><stop offset="1" stop-color="#ebe4da"/></linearGradient>
+<linearGradient id="ring" x2=".6" y2=".9"><stop stop-color="white"/><stop offset=".6" stop-color="#fff2da"/><stop offset="1" stop-color="#cfbba1"/></linearGradient>
+<linearGradient id="edge" x2="1" y2="0"><stop stop-color="#886143"/><stop offset=".5" stop-color="#e3c69a"/><stop offset="1" stop-color="#a47b53"/></linearGradient>
+<linearGradient id="brass" x2="1" y2="0"><stop stop-color="#c39259"/><stop offset=".42" stop-color="#ecd0a2"/><stop offset=".7" stop-color="#af7743"/><stop offset="1" stop-color="#f3dcaf"/></linearGradient>
+<linearGradient id="sea" x2="1" y2="0"><stop stop-color="#49756a"/><stop offset=".5" stop-color="#88b5a4"/><stop offset="1" stop-color="#40695f"/></linearGradient>
+<linearGradient id="peach" x2="1" y2="0"><stop stop-color="#bd6545"/><stop offset=".5" stop-color="#fac099"/><stop offset="1" stop-color="#c56c4b"/></linearGradient>
+<radialGradient id="coral" cx=".34" cy=".23" r=".8"><stop stop-color="#ffd6ab"/><stop offset=".48" stop-color="#eb9166"/><stop offset="1" stop-color="#9f4529"/></radialGradient>
+<radialGradient id="jade" cx=".34" cy=".23" r=".8"><stop stop-color="#bbdfca"/><stop offset=".45" stop-color="#74a998"/><stop offset="1" stop-color="#26564f"/></radialGradient>
+<radialGradient id="gold" cx=".34" cy=".23" r=".8"><stop stop-color="#fff4c8"/><stop offset=".5" stop-color="#d6a96d"/><stop offset="1" stop-color="#825530"/></radialGradient>
+<filter id="blur" x="-60%" y="-150%" width="220%" height="500%"><feGaussianBlur stdDeviation="9"/></filter>
+<pattern id="grid" width="26" height="26" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r="1" fill="#a68564" opacity=".22"/></pattern>
+<style>text{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft Yahei',Arial,sans-serif;fill:#302d2a}.k{font:600 18px 'SFMono-Regular',Consolas,monospace;letter-spacing:2px;fill:#866044}.h{font-weight:650;font-size:31px;letter-spacing:-.5px}.s{font-size:24px;fill:#665e57}.sub{font-size:20px;font-weight:600;letter-spacing:1px}</style>
+</defs>
+<rect width="1440" height="600" rx="32" fill="url(#paper)"/>
+<rect width="1438" height="598" x="1" y="1" rx="31" fill="url(#grid)" stroke="#d4c4b4"/>
+<text class="k" x="68" y="61">CHANGE JOURNAL　 /　 01</text>
+<text class="k" x="1370" y="61" text-anchor="end">DECISION HISTORY</text>
+<text x="66" y="133" font-size="47" font-weight="650" letter-spacing="-1.2">Can passengers board when the pier goes offline?</text>
+<path stroke="#d6c5b2" stroke-width="1.5" d="M68 171H1372"/>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M85 369H320" transform="translate(2 16)" stroke="#67462f" opacity=".20" stroke-width="23" filter="url(#blur)"/><path d="M85 369H320" transform="translate(0 6)" stroke="#9a7653" stroke-width="16"/><path d="M85 369H320" stroke="url(#brass)" stroke-width="16"/><path d="M85 369H320" transform="translate(0 -4)" stroke="#fff8e9" opacity=".54" stroke-width="3"/></g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M320 369C450 369 437 257 560 257H866C998 257 981 369 1112 369" transform="translate(2 16)" stroke="#67462f" opacity=".20" stroke-width="23" filter="url(#blur)"/><path d="M320 369C450 369 437 257 560 257H866C998 257 981 369 1112 369" transform="translate(0 6)" stroke="#9a7653" stroke-width="16"/><path d="M320 369C450 369 437 257 560 257H866C998 257 981 369 1112 369" stroke="url(#peach)" stroke-width="16"/><path d="M320 369C450 369 437 257 560 257H866C998 257 981 369 1112 369" transform="translate(0 -4)" stroke="#fff8e9" opacity=".54" stroke-width="3"/></g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M320 369C450 369 437 481 560 481H866C998 481 981 369 1112 369" transform="translate(2 16)" stroke="#67462f" opacity=".20" stroke-width="23" filter="url(#blur)"/><path d="M320 369C450 369 437 481 560 481H866C998 481 981 369 1112 369" transform="translate(0 6)" stroke="#9a7653" stroke-width="16"/><path d="M320 369C450 369 437 481 560 481H866C998 481 981 369 1112 369" stroke="url(#sea)" stroke-width="16"/><path d="M320 369C450 369 437 481 560 481H866C998 481 981 369 1112 369" transform="translate(0 -4)" stroke="#fff8e9" opacity=".54" stroke-width="3"/></g>
+<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="M1112 369H1355" transform="translate(2 16)" stroke="#67462f" opacity=".20" stroke-width="23" filter="url(#blur)"/><path d="M1112 369H1355" transform="translate(0 6)" stroke="#9a7653" stroke-width="16"/><path d="M1112 369H1355" stroke="url(#brass)" stroke-width="16"/><path d="M1112 369H1355" transform="translate(0 -4)" stroke="#fff8e9" opacity=".54" stroke-width="3"/></g>
+<path d="M1334 351l23 18-23 18" stroke="#b78a56" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+<g transform="translate(320 369)"><ellipse cx="1" cy="19" rx="35" ry="12" fill="#503825" opacity=".19" filter="url(#blur)"/><circle cy="6" r="27" fill="url(#edge)"/><circle r="27" fill="url(#ring)" stroke="#fff8ed" stroke-width="2"/><circle r="20" fill="url(#gold)" stroke="#fff6e4" stroke-width="2"/><ellipse cx="-6" cy="-9" rx="8" ry="4" transform="rotate(-28)" fill="#fff" opacity=".57"/></g><g transform="translate(575 257)"><ellipse cx="1" cy="19" rx="35" ry="12" fill="#503825" opacity=".19" filter="url(#blur)"/><circle cy="6" r="27" fill="url(#edge)"/><circle r="27" fill="url(#ring)" stroke="#fff8ed" stroke-width="2"/><circle r="20" fill="url(#coral)" stroke="#fff6e4" stroke-width="2"/><ellipse cx="-6" cy="-9" rx="8" ry="4" transform="rotate(-28)" fill="#fff" opacity=".57"/></g><g transform="translate(575 481)"><ellipse cx="1" cy="19" rx="35" ry="12" fill="#503825" opacity=".19" filter="url(#blur)"/><circle cy="6" r="27" fill="url(#edge)"/><circle r="27" fill="url(#ring)" stroke="#fff8ed" stroke-width="2"/><circle r="20" fill="url(#jade)" stroke="#fff6e4" stroke-width="2"/><ellipse cx="-6" cy="-9" rx="8" ry="4" transform="rotate(-28)" fill="#fff" opacity=".57"/></g><g transform="translate(1112 369)"><ellipse cx="1" cy="19" rx="35" ry="12" fill="#503825" opacity=".19" filter="url(#blur)"/><circle cy="6" r="27" fill="url(#edge)"/><circle r="27" fill="url(#ring)" stroke="#fff8ed" stroke-width="2"/><circle r="20" fill="url(#gold)" stroke="#fff6e4" stroke-width="2"/><ellipse cx="-6" cy="-9" rx="8" ry="4" transform="rotate(-28)" fill="#fff" opacity=".57"/></g>
+<text class="h" x="68" y="303">Keep boarding</text>
+<text class="s" x="68" y="338">No waiting for signal</text>
+<text x="621" y="227" class="h">Check online</text>
+<text x="621" y="313" class="s">Catch cancellations</text>
+<text x="621" y="453" class="h">Check offline</text>
+<text x="621" y="541" class="s">Board without signal</text>
+<text class="h" x="1372" y="303" text-anchor="end">Verify locally</text>
+<text class="s" x="1372" y="338" text-anchor="end">Reconcile on reconnect</text>
+<text class="k" x="69" y="550">01 · GOAL</text>
+<text class="k" x="1372" y="550" text-anchor="end">03 · MERGE</text>
+<text class="k" text-anchor="middle" x="716" y="376">02 · FORK</text>
+</svg>

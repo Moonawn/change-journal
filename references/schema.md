@@ -30,12 +30,13 @@
 | 字段 | 用途 |
 |---|---|
 | `record_level` | `brief` 或 `full`，只决定证据详略，不改变授权 |
-| `kind` | 可选 `artifact/code/runtime/policy/checkpoint`；空值表示未分类 |
+| `kind` | 可选 `artifact/code/runtime/policy/checkpoint/decision`；空值表示未分类 |
 | `primary_path` | 主目标；优先用它做最长路径前缀路由，不用备份或当前工作目录抢归属 |
 | `work_id`、`work_title` | 可选的稳定事项 ID 与显示名称；多个事件属于同一具体目标时复用 |
 | `follow_ups` | 明确、可执行、仍待完成的动作；没有就 `[]` |
 | `limitations` | 已知限制、范围之外的建议；不自动进入任务队列 |
 | `unresolved` | 旧接口兼容字段；进入历史待核，等待具体语义核实 |
+| `parents` | 可选的显式来源，保存父事件 ID 到内容 SHA-256 的映射。追加后继、分支和合并均不关闭待办 |
 | `related_event_ids` | 普通关联，1.1 起不自动关闭旧事项 |
 | `resolves_event_ids` | 明确解决旧事件所有剩余动作；部分解决请用替代并保留余项 |
 | `supersedes_event_ids` | 新事件接手旧事件的待办描述；剩余动作写在新 `follow_ups` 中 |
@@ -75,9 +76,19 @@
 
 对象路由仅影响新增记录；旧对象归类通过上述索引明确调整。试点对象只按路径区分，不据此判定公司、个人或客户业务归属。台账根目录的 registry.json 是路由配置；默认只注册 Skill 与台账本身，业务路径按需添加。
 
+## 决策与会话
+
+`decide` 记录当时的选择和理由。新决定指定 work_id，后继可从父节点继承同一事项。重复 `--parent` 表示合并。记录只有显式父关系才形成决策链，重试校验包含选定的父节点集合。历史记录缺省无父节点。检查原始内容指纹时不使用归类投影。
+
+`timeline` 查找决定、分支与会话轮次。显式 `collect` 将轮次元数据写入 `turns/`。可选 `clips/` 保存经筛选的本机明文，原文件移除后可能是唯一副本，勿当缓存清空。跨 Agent 查阅按主机、Profile、来源、会话和轮次核对。原生格式与校验清单用法见[时间线指南](history.md)。
+
 ## 查询接口
 
 `query --path <目标> --format text` 是给 Agent 阅读的 UTF-8 摘要，默认最多 3 项、2000 个 Unicode 字符（非 token 数）。`--max-chars` 可设 256–64000；按完整卡片取舍，不截断身份或把省略项当作已读。保留 scope/host/profile、来源、事件 ID、事件阶段与验证状态、待办证据和限制/质量提示计数；同一身份连续出现时仅显示一次。省略数量、文字截断和 partial 状态明确显示。文本模式不返回游标、不表示历史全已读；增量和详细查询使用 JSON。
+
+文本快照优先展示最新事件直接命中目标或其子路径的事项，再列较早事件直接命中的事项，最后是仅关联上级目录的事项。组内仍显示最新进度和原待办。direct_matches 是直接命中的事件数。仅命中上级目录标为 ancestor-only，较早的命中标明证据 ID。仅有无路径、未验证且没有明确动作的 Hook 观察时，摘要将相应卡片计入 unlocated_hooks 和省略数，人工入口可从历史待核展开。原事件和 JSON 顺序保持不变。
+
+按路径或事项查询时，预算有余才附一条同一身份、直接相关且有验证证据的有效经验。经验沿用全局修订与退役结果，不挤占事实、限制和待办。
 
 不指定 `--format` 时保留原有 JSON 接口与 ASCII 安全编码，旧程序无需修改。`--format json` 可显式指定。文本模式不接受 `--cursor` 或 `--detail`，避免摘要省略与增量确认混淆。
 
@@ -105,7 +116,7 @@
 
 ## 适配器与隐私
 
-Hermes 继续通过 `scripts/hermes_adapter.py` 写同一台账。必须提供 `profile_id` 和稳定的 `external_event_id`；二者构成幂等键。可传基础字段及 `record_level/kind/primary_path/work_id/work_title/follow_ups/limitations/resolves_event_ids/supersedes_event_ids/lesson_key/lesson_trigger/lesson_check/lesson_status`，各列表字段必须是数组。旧调用仍可用；旧 unresolved 只作为待核线索。
+Hermes 继续通过 `scripts/hermes_adapter.py` 写同一台账。接入方以字符串数组 `parents` 传入父事件 ID，写入器再核实并计算指纹。必须提供 `profile_id` 和稳定的 `external_event_id`；二者构成幂等键。可传基础字段及 `record_level/kind/primary_path/work_id/work_title/follow_ups/limitations/resolves_event_ids/supersedes_event_ids/lesson_key/lesson_trigger/lesson_check/lesson_status/parents`，各列表字段必须是数组。旧调用仍可用；旧 unresolved 只作为待核线索。
 
 Hook 兼容读取 1.0/1.1/1.2 的安全 spool；只记录可能的变化、路径和工具结果，不能当作已验证成果。Codex Hook payload 提供真实 `session_id/turn_id/tool_use_id`；普通 shell 不一定有 `CODEX_TURN_ID`。`context` 在记账命令执行前保存最小身份关联，`record` 通过当前 `CODEX_TOOL_CALL_ID` 精确读取，PostToolUse 随即清理；不会取会话的“最近一轮”。显式参数或 `CODEX_SESSION_ID`（也接受 `CODEX_THREAD_ID`）与 `CODEX_TURN_ID` 仍可使用，普通手工记录无需填写。
 

@@ -352,6 +352,99 @@ class QueryTests(unittest.TestCase):
         shown, _ = self.cli("show", event["event_id"])
         self.assertEqual(shown["event"]["summary"], "事实不变")
 
+    def test_reading_prioritizes_direct_hits_and_keeps_json_order(self):
+        direct = self.record(primary_path="/work/project/item", summary="actual file",
+                             occurred_at="2026-01-02T01:00:00Z")
+        parent = self.record(primary_path="/work", summary="general cleanup",
+                             follow_ups=["parent action"], occurred_at="2026-01-03T01:00:00Z")
+        args = ("--path", "/work/project")
+        self.assertEqual(self.cli("query", *args)[0]["items"][0]["event_id"], parent["event_id"])
+        text = self.text_cli(*args)
+        self.assertLess(text.index(direct["event_id"]), text.index(parent["event_id"]))
+        self.assertIn("ancestor-only", text)
+        self.assertIn("parent action", text)
+        self.assertIn("open_action_events=1", self.text_cli(*args, "--limit", "1"))
+        self.assertIn("direct_matches=0", self.text_cli("--path", "/work/other"))
+        self.assertNotIn("actual file", self.text_cli("--path", "/work/project-copy"))
+
+    def test_reading_keeps_latest_state_for_an_earlier_direct_hit(self):
+        first = self.record(primary_path="/p/a", work_id="cross", follow_ups=["finish"])
+        latest = self.record(primary_path="/p/b", work_id="cross", summary="closed elsewhere",
+                             resolves_event_ids=[first["event_id"]])
+        self.record(primary_path="/p", summary="parent")
+        text = self.text_cli("--path", "/p/a", "--limit", "1")
+        self.assertIn(first["event_id"], text)
+        self.assertIn(latest["event_id"], text)
+        self.assertIn("closed elsewhere", text)
+        self.assertIn("open_action_events=0", text)
+        self.assertNotIn("ancestor-only", text)
+
+    def test_reading_limits_lessons_without_displacing_cards(self):
+        a = dict(lesson_key="a", lesson_trigger="when saving", lesson_check="check state")
+        self.record(**a, primary_path="/p/x", occurred_at="2026-01-01T00:00:00Z")
+        chosen = self.record(**dict(a, lesson_key="b", lesson_check="test result"),
+                             primary_path="/p/x", occurred_at="2026-01-02T00:00:00Z")
+        self.record(**dict(a, lesson_key="parent", lesson_check="parent check"),
+                    primary_path="/p", occurred_at="2026-01-03T00:00:00Z")
+        self.record(primary_path="/p/x", summary="most recent")
+        args = ("--path", "/p/x", "--limit", "1")
+        text = self.text_cli(*args)
+        self.assertIn("most recent", text)
+        self.assertIn("test result", text)
+        self.assertIn(chosen["event_id"], text)
+        self.assertNotIn("check state", text)
+        self.assertNotIn("parent check", text)
+        budget = str(len(text) - 2)
+        smaller = self.text_cli(*args, "--max-chars", budget)
+        self.assertIn("most recent", smaller)
+        self.assertNotIn("test result", smaller)
+        self.assertLessEqual(len(smaller), int(budget))
+        self.record(**dict(a, lesson_key="b", lesson_status="retired"), primary_path="/outside")
+        self.assertNotIn("test result", self.text_cli(*args))
+        self.assertIn("check state", self.text_cli(*args))
+        self.assertNotIn("check state", self.text_cli("--path", "/p/other"))
+
+    def test_reading_omits_unrelated_identity_and_incomplete_lessons(self):
+        self.record(profile_id="private", lesson_key="a", lesson_trigger="other profile",
+                    lesson_check="other advice", primary_path="/p/x")
+        self.record(profile_id="office", primary_path="/p/x", summary="office")
+        self.assertNotIn("other advice", self.text_cli("--path", "/p/x", "--limit", "1"))
+        self.assertIn("other advice", self.text_cli("--path", "/p/x", "--profile-id", "private"))
+        broken = self.record()
+        Path(broken["event_path"]).write_text("{bad", encoding="utf-8")
+        text = self.text_cli("--path", "/p/x")
+        self.assertIn("state unavailable", text)
+        self.assertNotIn("other advice", text)
+
+    def test_unlocated_observations_are_counted_but_actions_and_failures_survive(self):
+        args = dict(source="codex-hook", actor="observer", phase="observed", primary_path="",
+                    verification_status="not_run", verification_refs=[])
+        self.record(summary="trace action", follow_ups=["keep me"], **args)
+        self.record(summary="trace error", **dict(args, verification_status="failed"))
+        self.record(summary="trace file", **dict(args, changed_paths=["/p/a"]))
+        trace = self.record(summary="empty trace", **args)
+        text = self.text_cli("--scope-id", "PROJECT", "--limit", "5")
+        for name in ("keep me", "trace error", "trace file", "unlocated_hooks=1", "omitted=1"):
+            self.assertIn(name, text)
+        self.assertNotIn("empty trace", text)
+        data = self.query(limit=5)
+        self.assertEqual(data["matched"], 4)
+        self.assertIn(trace["event_id"], [e["event_id"] for e in data["items"]])
+        self.assertEqual(self.cli("show", trace["event_id"])[0]["event"]["summary"], "empty trace")
+
+    def test_latest_direct_outweighs_historical_and_preserves_windows_path_semantics(self):
+        path = r"C:\work\desk"
+        self.record(primary_path=path, work_id="mixed", summary="prior target")
+        self.record(primary_path=path + r"\a", summary="latest direct")
+        self.record(primary_path=r"C:\outside", work_id="mixed", summary="other step")
+        self.record(primary_path=r"C:\work", summary="scope only")
+        text = self.text_cli("--path", r"c:\WORK\desk")
+        self.assertLess(text.index("latest direct"), text.index("other step"))
+        self.assertLess(text.index("other step"), text.index("scope only"))
+        self.assertIn("direct_matches=2", text)
+        self.assertIn("earlier evidence=", text)
+        self.assertIn("ancestor-only", text)
+
 
 if __name__ == "__main__":
     unittest.main()

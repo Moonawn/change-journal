@@ -174,6 +174,24 @@ class ReviewTests(unittest.TestCase):
         self.assertEqual(event["follow_ups"], ["check load"])
         self.assertEqual(event["record_level"], "full")
 
+    def test_review_groups_unlocated_observations_and_keeps_every_event_link(self):
+        self.record(summary="direct evidence")
+        args = dict(source="codex-hook", actor="observer", phase="observed", primary_path="",
+                    changed_paths=[], verification_status="not_run", verification_refs=[],
+                    unresolved=["check trace"])
+        traces = [self.record(summary=f"mechanical trace {n}", **args) for n in range(9)]
+        result = cj.render_views(self.root)
+        review = Path(result["review_view"]).read_text(encoding="utf-8")
+        self.assertIn("direct evidence", review)
+        self.assertNotIn("mechanical trace", review)
+        self.assertIn("无路径 Hook 观察 9 条", review)
+        legacy = (self.root / "views" / "99_历史未决待核_LEGACY.md").read_text(encoding="utf-8")
+        self.assertIn("<details>", legacy)
+        for event in traces:
+            self.assertIn(event["event_id"], legacy)
+            self.assertIn(event["event_id"], Path(result["global_view"]).read_text(encoding="utf-8"))
+        self.assertEqual(result["legacy_pending"], 9)
+
 
 if __name__ == "__main__":
     unittest.main()

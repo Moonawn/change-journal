@@ -32,7 +32,7 @@ else:
 SCHEMA_VERSION = "1.2"
 SUPPORTED_SCHEMA_VERSIONS = {"1.0", "1.1", "1.2"}
 RECORD_LEVELS = {"brief", "full"}
-KINDS = {"artifact", "code", "runtime", "policy", "checkpoint"}
+KINDS = {"artifact", "code", "runtime", "policy", "checkpoint", "decision"}
 DISPLAY_TIMEZONE = dt.timezone(dt.timedelta(hours=8), "Asia/Shanghai")
 EMPTY_FOLLOW_UPS = {"无", "暂无", "无未决事项", "暂无未决事项", "无未完成事项", "无需后续", "none", "n/a"}
 DEFAULT_ROOT = Path.home() / ".local" / "share" / "change-journal"
@@ -73,9 +73,17 @@ def root_from(value: Optional[str] = None) -> Path:
     return Path(raw).expanduser() if raw else DEFAULT_ROOT
 
 
+# Filter quoted values before the unquoted patterns so spaces or escaped quotes
+# cannot leave a suffix in a visible clip. Keep old event validation compatible.
+_QUOTED_VALUE = re.compile(
+    r"(?i)\b(?:api[_ -]?key|access[_ -]?token|refresh[_ -]?token|password|"
+    r"app[_ -]?secret|client[_ -]?secret|oauth[_ -]?token|authorization)\b"
+    r"""["']?\s*[:=]\s*(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*')"""
+)
+
+
 def _redact(value: str) -> Tuple[str, int]:
-    count = 0
-    result = value
+    result, count = _QUOTED_VALUE.subn("[REDACTED]", value)
     for pattern in SECRET_PATTERNS:
         result, found = pattern.subn("[REDACTED]", result)
         count += found
@@ -503,6 +511,8 @@ def _request_payload(event: Dict[str, Any]) -> Dict[str, Any]:
     for k in ("cwd", "primary_path"):
         result[k] = path_key(result[k])
     result["changed_paths"] = sorted(set(path_key(p) for p in result["changed_paths"]))
+    if event.get("parents"):
+        result["parents"] = sorted(event["parents"])
     return result
 
 
@@ -522,7 +532,8 @@ def _check_retry(existing: Dict[str, Any], request: Dict[str, Any], payload_hash
     else:
         # Old facts lack the original request (auto routing/title/time may differ).
         # Compare stored meaning, plus every explicitly requested optional field.
-        equal = _request_payload(existing) == {k: request[k] for k in _request_payload(existing)}
+        equal = (_request_payload(existing) == {k: request.get(k) for k in _request_payload(existing)}
+                 and set(existing.get("parents", {})) == set(request.get("parents", [])))
         equal = equal and all(not request[k] or request[k] == existing.get(k, "")
                               for k in ("scope_id", "work_id", "work_title", "occurred_at"))
     if not equal:
@@ -620,6 +631,7 @@ def record_event(
     rollback_ref: str = "",
     unresolved: Sequence[str] = (),
     related_event_ids: Sequence[str] = (),
+    parents: Sequence[str] = (),
     tags: Sequence[str] = (),
     sensitivity: str = "private",
     scope_id: str = "",
@@ -668,6 +680,13 @@ def record_event(
     if phase in {"verified", "active"} and verification_status != "passed":
         quality_notes.append("阶段与验证结果不一致；保留原始陈述，不视为完整验证通过")
 
+    if isinstance(parents, str) or any(not isinstance(p, str) for p in parents):
+        raise JournalError("parents must be a sequence of event IDs")
+    parent_ids = sorted(set(safe_id(p, "parent") for p in parents))
+    if parents and (not all(parent_ids) or len(parent_ids) != len(parents)):
+        raise JournalError("parents must be distinct non-empty event IDs")
+    if kind == "decision" and not (why and why.strip()):
+        raise JournalError("a decision needs a reason (--why)")
     safe_summary, redactions = safe_text(summary, "summary", 500)
     redactions += work_redactions
     if not safe_summary:
@@ -720,12 +739,14 @@ def record_event(
         raise JournalError("occurred_at must include timezone")
     timestamp = parsed_time.astimezone(dt.timezone.utc).replace(microsecond=0).isoformat().replace("+00:00", "Z")
 
-    effective_session = session_id or os.environ.get("CODEX_SESSION_ID") or os.environ.get("CODEX_THREAD_ID") or ""
-    effective_session = safe_id(effective_session, "session_id") if effective_session else ""
-    effective_turn = safe_id(turn_id or os.environ.get("CODEX_TURN_ID"), "turn_id")
+    ambient = os.environ.get("CODEX_SESSION_ID") or os.environ.get("CODEX_THREAD_ID") or ""
+    effective_session = safe_id(session_id or ambient, "session_id")
+    same_session = not ambient or effective_session == ambient
+    ambient_turn = os.environ.get("CODEX_TURN_ID") if same_session else None
+    effective_turn = safe_id(turn_id or ambient_turn, "turn_id")
     effective_host = safe_id(host_id or socket.gethostname(), "host_id")
     effective_profile = safe_id(profile_id, "profile_id") if profile_id else ""
-    if source == "semantic" and not effective_turn:
+    if source == "semantic" and not effective_turn and same_session:
         effective_turn = _hook_turn_id(root, effective_session, effective_host, effective_profile)
     if scope_id:
         effective_scope = safe_id(scope_id, "scope_id")
@@ -793,6 +814,9 @@ def record_event(
             "work_id": "",
             "work_title": "",
         }
+        if parent_ids:
+            # Bind retries to the selected parents, not to ambient session or time.
+            event["parents"] = dict.fromkeys(parent_ids)
         if key_hash:
             request = dict(_request_payload(event), scope_id=effective_scope if scope_id else "", work_id=work_id, work_title=work_title,
                            occurred_at=timestamp if occurred_at else "", input_hash=input_hash)
@@ -818,6 +842,9 @@ def record_event(
                     "work_title": existing.get("work_title", ""),
                     "warnings": existing.get("quality_notes", []),
                 }
+        if parent_ids:
+            from journal_history import link_parents
+            work_id = link_parents(root, event, read_prior(), work_id)
         try:
             _assign_work(root, event, work_id, work_title, read_prior)
         except (JournalError, OSError, json.JSONDecodeError) as exc:
@@ -825,6 +852,8 @@ def record_event(
             event["work_id"] = work_id or ("work-" + event["event_id"] if work_title else "")
             event["work_title"] = work_title or (safe_summary if work_id else "")
             quality_notes.append(f"事项索引不可用（{type(exc).__name__}）；已保留事件和显式事项信息，未猜测归类。修复索引后重建视图")
+        if kind == "decision" and not event["work_id"]:
+            raise JournalError("start a decision with --work-id or continue with --parent")
         _validate_lifecycle_targets(root, event)
         event_path = _event_file(root, event)
         _atomic_write(event_path, _json_bytes(event), overwrite=False)
@@ -1026,6 +1055,9 @@ def render_work_views(root: Path, events: Sequence[Dict[str, Any]]) -> List[Dict
             lines += ["", "记录质量提示：", *[f"- {_md(v)}" for v in card["quality_notes"]]]
         lines += ["", f"历史待核 {card['legacy_count']} 条；原记录的限制和旧备注仍可在下面追溯。", "",
                   _timeline(root, path, card["_events"], "关联事件与证据").replace("# 关联事件与证据", "## 关联事件与证据", 1)]
+        if any(e.get("parents") or e.get("kind") == "decision" for e in card["_events"]):
+            from journal_history import markdown_history
+            lines.extend(markdown_history(root, path, card["_events"]))
         _write_view(path, "\n".join(lines) + "\n")
     index = root / "views" / "02_事项索引_WORK_ITEMS.md"
     lines = ["# 事项索引", "", f"已归组事项 {len(named)} 项；另有 {len(cards)-len(named)} 条独立记录，保留在日期、scope 和全局时间线。", "",
@@ -1068,8 +1100,15 @@ def render_review_views(root: Path, events: Sequence[Dict[str, Any]]) -> Dict[st
     lessons_path = views / "01_可复用经验_LESSONS.md"
     review = views / "00_审阅入口_REVIEW.md"
     cards = render_work_views(root, events)
-    _write_view(legacy_path, _timeline(root, legacy_path, legacy,
-        "历史未决待核：保留原文引用，未认定完成，也未自动加入任务队列"))
+    observations = [e for e in legacy if _unlocated_hook(e)]
+    history = _timeline(root, legacy_path, [e for e in legacy if not _unlocated_hook(e)],
+                        "历史未决待核：保留原文引用，未认定完成，也未自动加入任务队列")
+    if observations:
+        history += (f"\n<details><summary>无路径 Hook 观察 {len(observations)} 条</summary>\n\n"
+                    + _timeline(root, legacy_path, observations, "仅供核查的工具观察")
+                    + "\n</details>\n")
+    _write_view(legacy_path, history)
+    recent = [c for c in cards if not all(_unlocated_hook(e) for e in c["_events"])]
     lines = ["# 待续接", "", f"明确待续接 {len(pending)} 条事件；历史待核 {len(legacy)} 条事件。", "",
              *_followup_lines(root, continuation, pending), "",
              f"[历史未决记录]({legacy_path.name})保留限制说明与待核线索；核实后才登记 follow-up。"]
@@ -1085,7 +1124,9 @@ def render_review_views(root: Path, events: Sequence[Dict[str, Any]]) -> Dict[st
     _write_view(lessons_path, "\n".join(lines) + "\n")
     lines = ["# 变更审阅入口", "", f"事实记录 {len(events)} 条 · 明确待续接 {len(pending)} 条 · 可复用经验 {len(lessons)} 条 · 历史待核 {len(legacy)} 条", "",
              "按事项汇总展示最近 8 项；未归组事件独立显示。最新记录不等于事项完成，历史待核不等于当前任务队列。", "",
-             "## 近期事项", "", *_card_lines(root, review, cards[:8])]
+             "## 近期事项", "", *_card_lines(root, review, recent[:8])]
+    if observations:
+        lines += ["", f"[无路径 Hook 观察 {len(observations)} 条，展开历史待核]({legacy_path.name})"]
     lines.extend(["", "## 明确待续接", "", *_followup_lines(root, review, pending)[:8], "",
                   f"[全部明确待续接]({continuation.name}) · [历史待核]({legacy_path.name})", "",
                   "## 按需复用", "", f"[全部已归组事项](02_事项索引_WORK_ITEMS.md) · [有证据的经验]({lessons_path.name}) · [完整时间线](00_全局变更时间线_CHANGELOG.md)", "",
@@ -1170,6 +1211,14 @@ def validate_event(event: Dict[str, Any]) -> List[str]:
         value = event.get(field, [])
         if not isinstance(value, list) or any(not isinstance(item, str) for item in value):
             issues.append(f"invalid {field}")
+    parents = event.get("parents", {})
+    if not isinstance(parents, dict) or any(
+        not SAFE_ID_RE.fullmatch(k) or k == event.get("event_id") or not isinstance(v, str)
+        or not re.fullmatch(r"[0-9a-f]{64}", v) for k, v in parents.items()
+    ):
+        issues.append("invalid parents")
+    if not isinstance(event.get("why", ""), str):
+        issues.append("invalid reason")
     lesson = event.get("lesson", {})
     if not isinstance(lesson, dict) or (lesson and any(not isinstance(lesson.get(k), str) for k in ("key", "trigger", "check", "status"))):
         issues.append("invalid lesson")
@@ -1222,6 +1271,8 @@ def doctor(root: Path) -> Dict[str, Any]:
         except (OSError, json.JSONDecodeError) as exc:
             issues.append(f"{path}: {type(exc).__name__}: {exc}")
 
+    from journal_history import chain_issues
+    issues.extend(chain_issues(by_id))
     for ref_path in sorted((root / "idempotency").glob("*.json")):
         try:
             with ref_path.open("r", encoding="utf-8") as handle:
@@ -1399,12 +1450,63 @@ def _compact_item(event: Dict[str, Any], *, card: Optional[Dict[str, Any]] = Non
     return item
 
 
+def _unlocated_hook(event):
+    """Keep exceptions and actionable evidence visible, even without paths."""
+    return (event.get("source") == "codex-hook" and event.get("phase") == "observed"
+            and not event.get("primary_path") and not event.get("changed_paths")
+            and event.get("verification", {}).get("status") == "not_run"
+            and not meaningful_follow_ups(event.get("follow_ups", [])))
+
+
+def _reading_snapshot(result, cards, direct_ids, lessons, limit):
+    """Rank complete work cards without changing the JSON feed or its cursor."""
+    rows = []
+    hidden = 0
+    for card in cards:
+        if all(_unlocated_hook(e) for e in card["_events"]):
+            hidden += 1
+            continue
+        hit = next((e for e in reversed(card["_events"]) if e["event_id"] in direct_ids), None)
+        rows.append((hit, card))
+    # Current direct hits, earlier evidence in an ongoing work item, then ancestors.
+    rows.sort(key=lambda row: (row[0] is None, row[0] is not row[1]["_events"][-1]))
+    result["omitted"] = len(cards) - min(limit, len(rows))
+    if hidden:
+        result["unlocated_hooks"] = hidden
+    for hit, card in rows[:limit]:
+        latest = card["_events"][-1]
+        item = _compact_item(latest, card=card)
+        if hit is None:
+            item["path_match"] = "ancestor-only"
+        elif hit is not latest:
+            item["path_match"] = "earlier evidence=" + hit["event_id"]
+        result["items"].append(item)
+    # Attach advice only to a displayed identity, after global revision/retirement.
+    for event in sorted(lessons, key=_event_order, reverse=True):
+        verification = event.get("verification", {})
+        if (event["event_id"] not in direct_ids or verification.get("status") != "passed"
+                or not verification.get("refs") or event.get("source") == "codex-hook"):
+            continue
+        for item in result["items"]:
+            if item.get("path_match") == "ancestor-only":
+                continue
+            if all(item[k] == event.get(k, "") for k in ("scope_id", "host_id", "profile_id")):
+                lesson = event["lesson"]
+                item["advice"] = {k: lesson[k] for k in ("trigger", "check")}
+                item["advice"]["evidence"] = event["event_id"]
+                return result
+    return result
+
+
 def compact_query(root: Path, path: str = "", scope_id: str = "", profile_id: str = "", limit: int = 3,
-                  work_id: str = "", host_id: str = "", *, max_chars: int = 6000, cursor: str = "") -> Dict[str, Any]:
+                  work_id: str = "", host_id: str = "", *, max_chars: int = 6000, cursor: str = "",
+                  for_text: bool = False) -> Dict[str, Any]:
     """Bounded summary or change feed. Cursors are local snapshot checkpoints, not read receipts."""
     matches, filters = _query_filter(path, scope_id, profile_id, work_id, host_id)
     if not 1 <= limit <= 50 or not 4096 <= max_chars <= 64000:
         raise JournalError("limit must be 1..50 and max-chars must be 4096..64000")
+    if for_text and cursor:
+        raise JournalError("text output requires a fresh summary")
     previous = _read_cursor(cursor) if cursor else None
     if not (root / "events").is_dir():
         raise JournalError("journal does not exist; check --root or run init")
@@ -1422,6 +1524,10 @@ def compact_query(root: Path, path: str = "", scope_id: str = "", profile_id: st
         if config_hash != _query_config_hash(root):
             raise JournalError("classification changed during query; retry without advancing the cursor")
     selected = [e for e in events if matches(e)]
+    if for_text:
+        target = safe_path(path) if path else ""
+        direct_ids = {e["event_id"] for e in selected if not target or any(
+            _within(p, target) for p in [e.get("primary_path", ""), *e.get("changed_paths", [])])}
     if errors:
         result = {"mode": "partial", "partial": True, "matched": len(selected), "items": [], "cursor": None,
                   "pending_matched": None, "lessons_matched": None, "legacy_pending": None,
@@ -1429,7 +1535,10 @@ def compact_query(root: Path, path: str = "", scope_id: str = "", profile_id: st
                   "read_errors_total": len(errors), "omitted": len(selected),
                   "warning": "Incomplete evidence; counts are lower bounds. Run doctor."}
         for event in sorted(selected, key=_event_order, reverse=True)[:limit]:
-            candidate = dict(result, items=result["items"] + [_compact_item(event, text_limit=80)])
+            item = _compact_item(event, text_limit=80)
+            if for_text and event["event_id"] not in direct_ids:
+                item["path_match"] = "ancestor-only"
+            candidate = dict(result, items=result["items"] + [item])
             if _wire_size(candidate) > max_chars:
                 break
             result = candidate
@@ -1466,11 +1575,16 @@ def compact_query(root: Path, path: str = "", scope_id: str = "", profile_id: st
         return {"mode": "unchanged", "partial": False, "cursor": _query_cursor(state, len(events), prefixes)}
     cards = [c for c in work_cards(events) if _work_identity(c["_events"][-1]) in groups]
     pending = [e for e in open_continuation_events(events) if matches(e)]
+    lessons = [e for e in current_lessons(events) if matches(e)]
     result = {"mode": "delta" if incremental else "snapshot", "partial": False, "items": [],
               "matched": len(selected), "cards_matched": len(cards), "pending_matched": len(pending),
-              "lessons_matched": sum(matches(e) for e in current_lessons(events)),
+              "lessons_matched": len(lessons),
               "legacy_pending": sum(matches(e) for e in legacy_continuation_events(events)),
               "cursor": _query_cursor(state, start if incremental else len(events), prefixes), "omitted": 0}
+    if for_text:
+        if path:
+            result["direct_matches"] = len(direct_ids)
+        return _reading_snapshot(result, cards, direct_ids, lessons if path or work_id else [], limit)
     if incremental:
         result["has_more"] = False
     if reset:
@@ -1512,7 +1626,7 @@ def query_text(result: Dict[str, Any], max_chars: int = 2000) -> str:
         raise JournalError("text output requires a fresh summary; use JSON for cursors")
     items = result["items"]
 
-    def render(count: int) -> str:
+    def render(count: int, advice: bool = False) -> str:
         omitted = result["omitted"] + len(items) - count
         lines = [f"{result['mode']}: shown={count} omitted={omitted}"]
         if result.get("partial"):
@@ -1520,6 +1634,9 @@ def query_text(result: Dict[str, Any], max_chars: int = 2000) -> str:
         else:
             lines.append(f"matched_events={result['matched']} open_action_events={result['pending_matched']} "
                          f"lessons={result['lessons_matched']} legacy_unreviewed={result['legacy_pending']}")
+            for name in ("direct_matches", "unlocated_hooks"):
+                if name in result:
+                    lines[-1] += f" {name}={result[name]}"
         identity = None
         for item in items[:count]:
             current = tuple(item[k] for k in ("scope_id", "host_id", "profile_id"))
@@ -1539,16 +1656,27 @@ def query_text(result: Dict[str, Any], max_chars: int = 2000) -> str:
                 lines.append(f"  {label}={total}; first=" + json.dumps(action["action"], ensure_ascii=False)
                              + f" evidence={action['event_id']}")
             notices = [f"{key}={item[key]}" for key in ("limitations_total", "quality_notes_total") if item.get(key)]
+            if item.get("path_match"):
+                notices.append("match=" + item["path_match"])
             if item.get("truncated_fields"):
                 notices.append("truncated=" + ",".join(item["truncated_fields"]))
             if notices:
                 lines.append("  " + " ".join(notices))
+            if advice and item.get("advice"):
+                tip = item["advice"]
+                lines.append("  lesson when=" + json.dumps(tip["trigger"], ensure_ascii=False)
+                             + " check=" + json.dumps(tip["check"], ensure_ascii=False)
+                             + " evidence=" + tip["evidence"])
         lines.append("Event state is not work completion. Use show EVENT_ID for evidence.")
         return "\n".join(lines) + "\n"
 
     for count in range(len(items), -1, -1):
         text = render(count)
         if len(text) <= max_chars:
+            if any(item.get("advice") for item in items[:count]):
+                richer = render(count, advice=True)
+                if len(richer) <= max_chars:
+                    return richer
             return text
     raise JournalError("summary header exceeds max-chars; increase the budget")
 
@@ -1594,6 +1722,8 @@ def build_parser() -> argparse.ArgumentParser:
     route.add_argument("--changed-path", action="append", default=[])
     route.add_argument("--primary-path", default="")
 
+    from journal_history import add_commands
+    add_commands(sub)
     record = sub.add_parser("record")
     record.add_argument("--actor", required=True)
     record.add_argument("--source", required=True)
@@ -1607,6 +1737,7 @@ def build_parser() -> argparse.ArgumentParser:
     record.add_argument("--rollback-ref", default="")
     record.add_argument("--unresolved", action="append", default=[])
     record.add_argument("--related-event-id", action="append", default=[])
+    record.add_argument("--parent", action="append", default=[], help="Continue from this event. Repeat for a merge.")
     record.add_argument("--tag", action="append", default=[])
     record.add_argument("--sensitivity", default="private", choices=sorted(SENSITIVITIES))
     record.add_argument("--scope-id", default="")
@@ -1656,7 +1787,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 budget = args.max_chars if args.max_chars is not None else 2000
                 if not 256 <= budget <= 64000:
                     raise JournalError("text max-chars must be 256..64000")
-                result = compact_query(*values, max_chars=64000)
+                result = compact_query(*values, max_chars=64000, for_text=True)
                 output = query_text(result, budget)
                 # Pipes on Windows may use a legacy code page; the reading view is always UTF-8.
                 if hasattr(sys.stdout, "buffer"):
@@ -1668,6 +1799,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 *values, max_chars=args.max_chars if args.max_chars is not None else 6000, cursor=args.cursor)
         elif args.command == "show":
             result = show_event(root, args.event_id)
+        elif args.command in ("timeline", "decide", "seal", "verify"):
+            from journal_history import dispatch
+            result = dispatch(root, args)
+            if isinstance(result, str):
+                sys.stdout.buffer.write(result.encode("utf-8"))
+                return 0
         elif args.command == "route":
             cwd = safe_path(args.cwd, "cwd")
             paths = [safe_path(path, "changed_path") for path in args.changed_path]
@@ -1687,6 +1824,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                 rollback_ref=args.rollback_ref,
                 unresolved=args.unresolved,
                 related_event_ids=args.related_event_id,
+                parents=args.parent,
                 tags=args.tag,
                 sensitivity=args.sensitivity,
                 scope_id=args.scope_id,
@@ -1722,11 +1860,12 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             parser.error("unknown command")
             return 2
         print(json.dumps(result, ensure_ascii=True, sort_keys=True))
-        return 1 if args.command == "doctor" and not result.get("ok") else 0
+        return 1 if args.command in ("doctor", "verify") and not result.get("ok") else 0
     except (JournalError, OSError, json.JSONDecodeError) as exc:
         print(json.dumps({"ok": False, "error": f"{type(exc).__name__}: {exc}"}, ensure_ascii=True), file=sys.stderr)
         return 2
 
 
 if __name__ == "__main__":
+    sys.modules.setdefault("change_journal", sys.modules[__name__])
     raise SystemExit(main())
