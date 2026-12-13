@@ -1,24 +1,16 @@
 <div align="center">
 
-# Change Journal
+<h1 align="center"><img src="assets/cover-timeline.png" alt="Change Journal" width="100%"></h1>
 
-### 半年后，还能说清项目当初为什么这样做。
+### 半年后，依然知道当初为什么这样决定。
 
-**简体中文** · [English](README.en.md)
+给人和 AI Agent 共用的本地项目时间线。沿着一次变更，找回当时的讨论、备选方案和验证证据。
 
-[运行示例](#运行示例) · [快速开始](#快速开始) · [回看对话](#回看对话) · [时间线指南](references/history.md) · [接入 Agent](#接入-agent)
+**简体中文** · [English](README.en.md)　·　[运行示例](#运行示例) · [快速开始](#快速开始) · [回看对话](#回看对话) · [时间线指南](references/history.md) · [接入 Agent](#接入-agent)
 
 [![Tests](https://github.com/Moonawn/change-journal/actions/workflows/test.yml/badge.svg)](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) [![MIT](https://img.shields.io/badge/license-MIT-467b70)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%2B-3f6177)](https://www.python.org/)
 
 </div>
-
-**Change Journal 是给人和 AI Agent 共用的本地工作时间线。** 把对话中的关键选择、尝试过的路径、实际变更和验证证据连起来。换一个会话、一个模型，甚至换一个接手项目的人，仍可以从结果追溯到当初的理由。
-
-![码头断网时，在线核验和离线验票从同一目标分出，最后合并为本地先验、联网再核。](assets/timeline-zh.svg)
-
-代码里有一段离线验票逻辑。Git 能找到引入它的提交。接手的人还想知道，**为什么不能直接删掉这段复杂的逻辑？**
-
-在上面的虚构项目里，最初的约束是码头经常断网。只查服务器，乘客可能无法登船。只验离线票，又可能漏掉临时退票。最后团队选择先在本地验票，恢复连接后再核对。两条方案及各自的理由都留下来了。
 
 <a id="从一次变更开始"></a>
 
@@ -33,6 +25,17 @@ python3 examples/boarding.py
 ```
 
 Windows 使用 `python examples/boarding.py` 或 `py -3 examples/boarding.py`。示例在临时目录中写入四个决定，从合并结果追溯两个分支，再读回最初的提问。退出后自动清理，不接触真实台账。
+
+<details>
+<summary><strong>展开示例 · 为什么保留离线验票？</strong></summary>
+
+Git 能找到引入离线验票的提交。接手项目的人还有一个问题，删掉这段逻辑，乘客会遇到什么？
+
+![码头断网时，在线核验和离线验票从同一目标分出，最后合并为本地先验、联网再核。](assets/timeline-zh.svg)
+
+在这个虚构项目里，码头经常断网。只查服务器，断网时乘客无法登船。只验离线票，又可能漏掉临时退票。团队最终决定先在本地验票，恢复连接后再核对。两条路径和各自的依据都保留在时间线上。
+
+</details>
 
 | 想知道什么 | 从哪里开始 |
 | --- | --- |

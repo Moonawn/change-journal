@@ -104,6 +104,22 @@ def safe_text(value: Optional[str], field: str, max_length: int = 1200) -> Tuple
     return text, redactions
 
 
+def keyword_finder(term: str, word: bool) -> Callable[[str], int]:
+    """Return a literal match offset. ASCII boundaries let Chinese text touch an acronym."""
+    if not word:
+        folded = term.casefold()
+        return lambda text: text.casefold().find(folded)
+    if not term:
+        raise JournalError("--word requires a non-empty --find")
+    pattern = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.ASCII | re.IGNORECASE)
+
+    def find(text):
+        match = pattern.search(text)
+        return match.start() if match else -1
+
+    return find
+
+
 def safe_id(value: Optional[str], field: str, default: str = "") -> str:
     if not value:
         return default

@@ -1,24 +1,16 @@
 <div align="center">
 
-# Change Journal
+<h1 align="center"><img src="assets/cover-timeline.png" alt="Change Journal" width="100%"></h1>
 
-### Six months later, remember why the project took this path.
+### Six months later, you can still explain the decision.
 
-[简体中文](README.md) · **English**
+A local project timeline for people and AI agents. Trace a change back to the conversation, alternatives and evidence behind it.
 
-[Run the demo](#run-the-demo) · [Quick start](#quick-start) · [Revisit a conversation](#revisit-a-conversation) · [Guide](references/history.md#history) · [Agents](#use-with-an-agent)
+[简体中文](README.md) · **English**　·　[Run the demo](#run-the-demo) · [Quick start](#quick-start) · [Revisit a conversation](#revisit-a-conversation) · [Guide](references/history.md#history) · [Agents](#use-with-an-agent)
 
 [![Tests](https://github.com/Moonawn/change-journal/actions/workflows/test.yml/badge.svg)](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) [![MIT](https://img.shields.io/badge/license-MIT-467b70)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%2B-3f6177)](https://www.python.org/)
 
 </div>
-
-**Change Journal is a local-first project timeline for people and AI agents.** Connect decisions, alternative approaches, changes and verification evidence. A teammate or another agent can follow the result back to the conversation that shaped it.
-
-![Two approaches to ferry boarding branch from a shared goal. The team chooses local verification followed by reconciliation.](assets/timeline-en.svg)
-
-Git can point to the commit that added offline ticket checks. A new maintainer has a harder question. **What breaks if we remove them?**
-
-At this fictional ferry terminal the pier often loses signal. Online checks catch last-minute refunds, but a network outage stops boarding. Offline checks keep the line moving, but miss recent cancellations. The team combines both approaches. The history keeps each option and the reason it mattered.
 
 <a id="start-with-a-change"></a>
 
@@ -33,6 +25,17 @@ python3 examples/boarding.py
 ```
 
 On Windows use `python examples/boarding.py` or `py -3 examples/boarding.py`. The demo creates four decisions in a temporary journal, follows both branches back from a merge and replays the original question. It cleans up on exit and leaves your own journal alone.
+
+<details>
+<summary><strong>Explore the example · Why keep offline ticket checks?</strong></summary>
+
+Git can identify the commit that introduced offline checks. What would passengers experience if someone removed them?
+
+![Two approaches to ferry boarding branch from a shared goal. The team chooses local verification followed by reconciliation.](assets/timeline-en.svg)
+
+At this fictional ferry terminal the pier often loses signal. Online checks catch last-minute refunds, but an outage stops boarding. Offline checks keep the line moving, but miss recent cancellations. The team decides to verify locally and reconcile when service returns. Both paths and their reasons remain in the history.
+
+</details>
 
 | Question | Where to start |
 | --- | --- |

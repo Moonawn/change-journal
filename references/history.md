@@ -33,6 +33,8 @@ python3 scripts/change_journal.py timeline --find "退票" --format json
 - 可按 `--work-id`、`--path`、`--session-id`、`--day YYYY-MM-DD`（UTC）、`--find`（摘要、原因、标题、事项 ID、标签）筛选，组合时取交集。`--event` 只沿明确记录的父关系回溯。默认显示最近 12 项，页内按发生时间排列。`--offset 12 --limit 12` 查看更早的结果。审阅名单时用 `--host-id`、`--profile-id` 确定范围。自动化建议使用 `--format json`。
 - 旧事件也可查。没有记录的理由不会自动生成，时间相邻也不构成因果。`render` 会在相应的事项卡中显示决定与来源。完整结构见[事件规范](schema.md)。
 
+查简称时，`timeline` 和 `search` 都支持 `--find MIT --word`。它匹配“采用MIT协议”和“MIT”，跳过 `commit`、`limit`、`MIT2`。边界按英文字母、数字和下划线判断，不做中文分词。省略 `--word` 仍按子串查找。
+
 ### 从对话定位到决定
 
 只处理你获准读取的文件。`search --file` 不写台账。`collect` 显式读取一个原生 JSONL 文件，保留轮次定位信息和内容指纹。不会把每轮讨论变成事件。下例中的文件名和 ID 需要替换。
@@ -88,6 +90,8 @@ python3 scripts/change_journal.py timeline --find "refund" --format json
 `decide` records a choice with `observed / not_run` status. Set `--actor` for the actual writer (default `human`). Start with a stable work ID. Continue a decision with `--parent` on either `decide` or `record`. Siblings are branches. Multiple parents are a merge. Parent IDs must belong to one work item, scope, host and profile. These links never close follow-ups. Record corrections as new events. Historical events remain searchable without inferred ancestry.
 
 `timeline` accepts `--event` (explicit ancestry), `--work-id`, `--path`, `--session-id`, `--day YYYY-MM-DD` (UTC), `--find` (summary, reason, title, work ID and tags), and host/profile filters. Filters intersect. The default is the latest 12 results in chronological order. Use `--offset 12 --limit 12` to read the preceding page. Dates in the original Markdown views use Asia/Shanghai.
+
+For acronyms, use `--find MIT --word` in either `timeline` or `search`. This matches “MIT” and “采用MIT协议” while skipping `commit`, `limit` and `MIT2`. Boundaries use ASCII letters, digits and underscores. Omit `--word` for the original substring search.
 
 ### Visible conversation evidence
 

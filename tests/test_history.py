@@ -286,6 +286,32 @@ class HistoryTests(unittest.TestCase):
         self.ingest("--keep-visible")
         self.assertEqual(self.cli("search", "--agent", "codex", "--find", "duplicate", trace=True)["matched"], 0)
 
+    def test_word_query_keeps_mixed_script_matches_and_preserves_substring_mode(self):
+        self.decision("commit limit submit")
+        self.decision("采用MIT协议")
+        self.decision("mit-licensed")
+        self.decision("MIT2 and pre_MIT")
+        self.assertEqual(self.log("--find", "MIT")["matched"], 4)
+        exact = self.log("--find", "MIT", "--word")
+        self.assertEqual([e["summary"] for e in exact["items"]], ["采用MIT协议", "mit-licensed"])
+        self.cli("timeline", "--word", "--work-id", "pass", fail=2)
+
+    def test_word_search_in_original_and_retained_text_uses_the_matching_excerpt(self):
+        self.feed(self.codex("commit " * 45 + "从MIT开始"))
+        query = ("search", "--agent", "codex", "--find", "mit", "--word")
+        live = self.cli(*query, "--file", str(self.source), trace=True)
+        self.assertEqual(live["matched"], 1)
+        self.assertIn("从MIT开始", live["items"][0]["excerpt"])
+        self.ingest("--keep-visible")
+        saved = self.cli(*query, trace=True)
+        self.assertEqual(saved["items"], live["items"])
+        self.assertEqual((live["incomplete"], saved["incomplete"]), (1, 0))
+        self.feed(self.codex("limit + submitted"))
+        self.assertEqual(self.cli(*query, "--file", str(self.source), trace=True)["matched"], 0)
+        self.feed(self.codex("We used C++ twice"))
+        self.assertEqual(self.cli(*query[:-2], "C++", "--word", "--file", str(self.source),
+                                  trace=True)["matched"], 1)
+
     def test_search_is_read_only_and_malformed_import_fails_before_writing(self):
         self.feed(self.codex())
         self.assertEqual(self.cli("search", "--agent", "codex", "--file", str(self.source),

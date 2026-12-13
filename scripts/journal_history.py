@@ -85,7 +85,9 @@ def _ancestors(by_id, target):
 def _timeline(root, args):
     from journal_turns import identity, read_index
 
-    if not any((args.work_id, args.event, args.find.strip(), args.session_id, args.path, args.day)):
+    term = args.find.strip()
+    find = cj.keyword_finder(term, args.word)
+    if not any((args.work_id, args.event, term, args.session_id, args.path, args.day)):
         raise cj.JournalError("choose --work-id, --event, --find, --session-id, --day or --path")
     if not 1 <= args.limit <= 100 or args.offset < 0:
         raise cj.JournalError("limit must be 1..100 and offset non-negative")
@@ -103,7 +105,6 @@ def _timeline(root, args):
         turns = read_index(root)
     ancestry = _ancestors(by_id, args.event) if args.event else None
     path = cj.safe_path(args.path)
-    term = args.find.strip().casefold()
     index = {}
     for ref, turn in turns.items():
         index.setdefault(identity(turn), []).append(ref)
@@ -126,7 +127,7 @@ def _timeline(root, args):
             continue
         if path and not any(cj._within(p, path) for p in [e.get("primary_path"), *e.get("changed_paths", [])]):
             continue
-        if term and not any(term in str(e.get(k, "")).casefold()
+        if term and not any(find(str(e.get(k, ""))) >= 0
                             for k in ("summary", "why", "work_title", "work_id", "tags")):
             continue
         row = {k: e.get(k, "") for k in ("event_id", "occurred_at", "actor", "source", "phase",
@@ -226,6 +227,7 @@ def add_commands(sub):
     decide.add_argument("--turn-id", default="")
     for flag in ("event", "find", "day", "path"):
         timeline.add_argument("--" + flag, default="")
+    timeline.add_argument("--word", action="store_true", help="Match --find at ASCII word boundaries")
     timeline.add_argument("--format", choices=("text", "json"), default="text")
     timeline.add_argument("--limit", default=12, type=int)
     timeline.add_argument("--offset", default=0, type=int, help="Skip this many newer results")

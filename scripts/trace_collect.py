@@ -86,6 +86,7 @@ def main(argv=None):
     replay.add_argument("ref")
     search = sub.add_parser("search", help="Search visible text in one input file or retained clips")
     search.add_argument("--find", required=True)
+    search.add_argument("--word", action="store_true", help="Match --find at ASCII word boundaries")
     search.add_argument("--limit", type=int, default=5)
     for action in (collect, search, replay):
         source = action.add_mutually_exclusive_group(required=action is collect)

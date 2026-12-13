@@ -218,9 +218,10 @@ def replay(root, ref, path=None, agent="codex", host="", profile=""):
 
 
 def search(root, args):
-    term = args.find.strip().casefold()
+    term = args.find.strip()
     if not term or not 1 <= args.limit <= 50:
         raise cj.JournalError("provide a search term and a limit of 1..50")
+    find = cj.keyword_finder(term, args.word)
     stats = {"incomplete": 0}
     profile = cj.safe_id(args.profile_id, "profile")
     host = cj.safe_id(args.host_id or socket.gethostname(), "host")
@@ -237,7 +238,7 @@ def search(root, args):
     hits = []
     for ref, meta, messages in rows:
         for m in messages:
-            pos = m["text"].casefold().find(term)
+            pos = find(m["text"])
             if pos >= 0:
                 hits.append(dict(ref=ref, session=meta["session_id"], turn=meta["turn_id"],
                                  at=meta["occurred_at"], role=m["role"],
