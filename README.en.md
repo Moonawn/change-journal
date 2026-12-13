@@ -1,14 +1,15 @@
-<div align="center">
-
 <h1 align="center"><img src="assets/cover-timeline.png" alt="Change Journal" width="100%"></h1>
 
-### Six months later, you can still explain the decision.
+<div align="center">
 
-A local project timeline for people and AI agents. Trace a change back to the conversation, alternatives and evidence behind it.
+**Six months later, you can still explain why.**
 
-[简体中文](README.md) · **English**　·　[Run the demo](#run-the-demo) · [Quick start](#quick-start) · [Revisit a conversation](#revisit-a-conversation) · [Guide](references/history.md#history) · [Agents](#use-with-an-agent)
+A local timeline for people and AI agents.\
+Trace decisions back to the conversation.
 
-[![Tests](https://github.com/Moonawn/change-journal/actions/workflows/test.yml/badge.svg)](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) [![MIT](https://img.shields.io/badge/license-MIT-467b70)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%2B-3f6177)](https://www.python.org/)
+[简体中文](README.md) · [Quick start](#quick-start) · [Agents](#use-with-an-agent) · [History guide](references/history.md#history)
+
+[![Tests](https://github.com/Moonawn/change-journal/actions/workflows/test.yml/badge.svg)](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-5c646e)](https://www.python.org/) [![MIT](https://img.shields.io/badge/license-MIT-99412d)](LICENSE)
 
 </div>
 
@@ -16,7 +17,7 @@ A local project timeline for people and AI agents. Trace a change back to the co
 
 ## Run the demo
 
-You need Git and Python 3.9+. The runtime uses the standard library and runs without a model API, database server or background service.
+**Can we safely remove offline ticket checks?** Git can find the commit that added them. Change Journal takes you back to the constraints. The pier often loses signal, and only the server knows about last-minute refunds. The team chose to check tickets locally and reconcile when the connection returns.
 
 ```bash
 git clone https://github.com/Moonawn/change-journal.git
@@ -24,33 +25,23 @@ cd change-journal
 python3 examples/boarding.py
 ```
 
-On Windows use `python examples/boarding.py` or `py -3 examples/boarding.py`. The demo creates four decisions in a temporary journal, follows both branches back from a merge and replays the original question. It cleans up on exit and leaves your own journal alone.
+All you need is Git and Python 3.9+. On Windows, use `python` or `py -3` in place of `python3`. The demo follows two branches back from a merge and replays the original question. It uses fictional data in a temporary journal and cleans up on exit.
 
 <details>
-<summary><strong>Explore the example · Why keep offline ticket checks?</strong></summary>
+<summary><strong>See how four decisions fit together</strong></summary>
 
-Git can identify the commit that introduced offline checks. What would passengers experience if someone removed them?
+![Two approaches branch from a shared goal of keeping boarding open. The team combines offline verification with online reconciliation.](assets/timeline-en.svg)
 
-![Two approaches to ferry boarding branch from a shared goal. The team chooses local verification followed by reconciliation.](assets/timeline-en.svg)
-
-At this fictional ferry terminal the pier often loses signal. Online checks catch last-minute refunds, but an outage stops boarding. Offline checks keep the line moving, but miss recent cancellations. The team decides to verify locally and reconcile when service returns. Both paths and their reasons remain in the history.
+“How will we board passengers if the pier loses signal?” The original question tells a new maintainer what would break if they removed offline checks. [Rebuild the timeline step by step](references/history.md#record-a-decision).
 
 </details>
-
-| Question | Where to start |
-| --- | --- |
-| Why did we pick this approach? | `timeline --find "refund"` finds the reason. Follow the chain with `timeline --event ID` |
-| What else did we consider? | `timeline --work-id boarding` shows recorded alternatives and merges |
-| What did the user say? | Find the turn by session and use `replay` against the original file or a retained clip |
-| Did the change work? | `query --path … --format text` shows checks and open actions. Use `show ID` for evidence |
-| Did someone edit the history? | Keep an independent `seal` and run `verify` against it |
 
 <a id="installation"></a>
 <a id="usage"></a>
 
 ## Quick start
 
-Make a decision before any code changes, from the repository directory.
+The next commands write to **your own journal**. Run them from the repository directory. Replace the example work ID, decision and reason with your own.
 
 ```bash
 python3 scripts/change_journal.py init
@@ -58,16 +49,32 @@ python3 scripts/change_journal.py decide --work-id boarding --summary "Keep offl
 python3 scripts/change_journal.py timeline --work-id boarding
 ```
 
-When the decision changes, pass the original event ID to `--parent` on a new entry. Two successors of the same event form a fork. Repeat `--parent` to merge paths. Events without explicit links appear in chronological order.
+- **Change a decision.** Pass the previous event ID to `--parent`. The earlier entry stays available.
+- **Explore alternatives.** Start two branches from the same event. Repeat `--parent` to merge their histories.
+- **Document the outcome.** Use `record` for implementation and verification. Decisions and merges leave follow-ups open.
 
-**A decision records a choice.** Use `record` to document implementation and evidence. Neither branching nor merging closes an open action. [Walk through a fork, merge and verification](references/history.md#history).
+| What you need | Command |
+| --- | --- |
+| The original reason | `timeline --find "signal"` |
+| A decision’s ancestry | `timeline --event ID` |
+| Other branches of the same work | `timeline --work-id boarding` |
+| Checks and open actions | `query --path PATH --format text` |
+| Evidence for one event | `show ID` |
+
+Prefix each command with `python3 scripts/change_journal.py`. Replace `ID` or `PATH` with your event ID or project path.
+
+## Use with an Agent
+
+> Use change-journal to find out why we kept offline ticket checks. Show the options we considered, cite the evidence and point out any gaps in the record.
+
+Your client needs Python and access to [SKILL.md](SKILL.md) (in Chinese). Multiple clients can use one journal. Each requests context as needed. Text queries default to at most 3 items in 2,000 characters.
 
 <details>
-<summary><strong>Install as a Skill or share a local journal across clients</strong></summary>
+<summary><strong>Install the Skill on macOS, Linux or Windows</strong></summary>
 
-If the project is already in a skill directory, check that your client can discover [SKILL.md](SKILL.md). For a first install, the following examples use a shared directory. Preserve local customizations if you already have a copy.
+If you already have a clone, register that directory with your client. For a first install, choose one option below if your client supports `~/.agents/skills/`. Back up local customizations if the directory already exists.
 
-macOS / Linux
+**macOS / Linux**
 
 ```bash
 git clone https://github.com/Moonawn/change-journal.git "$HOME/.agents/skills/change-journal"
@@ -75,7 +82,7 @@ cd "$HOME/.agents/skills/change-journal"
 python3 scripts/change_journal.py init
 ```
 
-Windows PowerShell
+**Windows PowerShell**
 
 ```powershell
 $skillDir = Join-Path $HOME '.agents/skills/change-journal'
@@ -84,61 +91,68 @@ Set-Location "$skillDir"
 python scripts/change_journal.py init
 ```
 
-The default journal is `~/.local/share/change-journal/`. Set `CHANGE_JOURNAL_ROOT` or pass `--root` before the subcommand. Agents sharing a journal need compatible writers, the same directory and permission to use it. Installing a Skill does not wire up hooks.
+Clients need the same journal directory, compatible writers and appropriate file permissions. Configure hooks separately. See [adapters and privacy](references/schema.md#适配器与隐私) (in Chinese).
+
+</details>
+
+<details>
+<summary><strong>What can each client read or write?</strong></summary>
+
+| Client | Integration |
+| --- | --- |
+| Skill / CLI | Read and write events, look up decisions and review evidence |
+| Codex | Index and replay supported transcripts. Optional hooks link turns and flag possible changes |
+| Claude Code | Pair user messages with completion markers in supported JSONL transcripts |
+| CiNDY | Experimental `survey` reads session metadata and available change sets |
+| Hermes | Write events through a JSON adapter with profile isolation |
+
+Sharing a journal does not automatically import other clients’ conversations. A hook observation alone cannot establish completion.
 
 </details>
 
 ## Revisit a conversation
 
-Search one authorized native JSONL file without writing an index.
+Search a single transcript you have permission to read. Replace `session.jsonl` with its path.
 
 ```bash
 python3 scripts/trace_collect.py search --agent codex --file session.jsonl --find "refund"
 ```
 
-Use `collect` for a persistent index of turn metadata and fingerprints. **No chat text is stored by default.** If the original file disappears, an index cannot recover its words. Explicitly opt into `--keep-visible` to retain visible user text and final answers in local plaintext. [Import, replay and privacy](references/history.md#visible-conversation-evidence).
-
-## Use with an Agent
-
-> Use change-journal to find out why we kept offline ticket checks. Follow the evidence back to the original constraint, show the alternatives, and flag any gaps in the record.
-
-| Integration | What it does |
+| Command | What stays on disk |
 | --- | --- |
-| Skill / CLI | Clients with Python access can read and write a shared journal. Default text queries return up to 3 items in 2,000 characters |
-| Codex | Index and replay supported native transcripts. Optional hooks connect turns and record possible changes |
-| Claude Code | Pair user messages and completion markers in supported JSONL transcripts |
-| CiNDY | Experimental `survey` reads metadata and available change sets |
-| Hermes | Send event JSON through the adapter with profile isolation |
+| `search --file` | No journal entry. The terminal displays matching excerpts |
+| `collect` | Turn identifiers, timestamps and fingerprints. The index alone cannot recover lost text |
+| `collect --keep-visible` | Also saves **plaintext copies** of visible user messages and final answers |
 
-Clients must request context explicitly. A hook observation alone cannot establish completion. The [Skill](SKILL.md) and [full schema](references/schema.md) are in Chinese. The [history guide](references/history.md#history) includes English instructions.
+Use `replay` with the source file or a retained copy. See [conversation evidence](references/history.md#visible-conversation-evidence).
+
+## Data and privacy
+
+By default, data lives in `~/.local/share/change-journal/`. Set `CHANGE_JOURNAL_ROOT` or pass `--root` before the subcommand to change it. Keep journals outside your repository and use separate directories for different access groups.
+
+**Change Journal never uploads your journal automatically.** Events and query output can include hostnames, file paths and session identifiers. Review them before sharing screenshots, posting issues or sending context to an external model. Use fictional data for public examples.
 
 <details>
-<summary><strong>Data, backups and upgrades</strong></summary>
+<summary><strong>Files, integrity checks and upgrades</strong></summary>
 
 ```text
 journal/
 ├── events/          Append-only changes and decisions
-├── turns/           Explicitly imported turn references
-├── clips/           Optional visible text
+├── turns/           Imported turn references
+├── clips/           Optional plaintext copies
 ├── views/           Rebuildable Markdown reviews
 ├── registry.json    Path routing
 └── work-items.json  Optional historical grouping
 ```
 
-Run `python3 scripts/change_journal.py render`, then open `views/00_审阅入口_REVIEW.md`. Views reflect the last render. Queries and timelines read events directly.
-
-Parent fingerprints and an external manifest help detect changes. Anyone with write access can edit local files. Keep independent backups and protect the manifest. The runtime never uploads the journal. Redaction cannot guarantee that arbitrary inputs are safe to publish.
-
-Back up your program, data and host configuration before upgrading. Record the current commit. Use `git pull --ff-only` only in a clean, unmodified clone. Run `doctor` and a known query after upgrading. Rolling back code leaves events in place. Avoid mixing writers that interpret the same fields differently.
+- **Review.** Run `python3 scripts/change_journal.py render` and open `views/00_审阅入口_REVIEW.md`. Views reflect the last render. Queries and timelines read events directly.
+- **Verify.** Create an independent manifest with `seal` and check previously recorded files with `verify`. Anyone with write access can edit local files. Protect the manifest and backups separately. See [integrity checks](references/history.md#integrity).
+- **Upgrade.** Back up the program, journal and host configuration. Note the current commit. Run `git pull --ff-only` in a clean clone, then run `doctor` and a known query. Rolling back code leaves events in place. Avoid mixing incompatible writers.
 
 </details>
 
 ## Contributing
 
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-[CI](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) runs on Linux, macOS and Windows. Real host integration tests are opt-in. [Contributor guide](CONTRIBUTING.md) · [Event schema](references/schema.md) · [MIT License](LICENSE)
+[Contributing and tests](CONTRIBUTING.md#contributing) · [Event schema (Chinese)](references/schema.md) · [CI](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) · [MIT License](LICENSE)
 
 Copyright © 2026 Moonawn

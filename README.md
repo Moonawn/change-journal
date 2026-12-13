@@ -1,14 +1,15 @@
-<div align="center">
-
 <h1 align="center"><img src="assets/cover-timeline.png" alt="Change Journal" width="100%"></h1>
 
-### 半年后，依然知道当初为什么这样决定。
+<div align="center">
 
-给人和 AI Agent 共用的本地项目时间线。沿着一次变更，找回当时的讨论、备选方案和验证证据。
+**半年后，依然能回答「当时为什么这么做？」**
 
-**简体中文** · [English](README.en.md)　·　[运行示例](#运行示例) · [快速开始](#快速开始) · [回看对话](#回看对话) · [时间线指南](references/history.md) · [接入 Agent](#接入-agent)
+人和 AI Agent 共用的本地项目时间线。\
+沿着变更，找回当时的对话、选择与证据。
 
-[![Tests](https://github.com/Moonawn/change-journal/actions/workflows/test.yml/badge.svg)](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) [![MIT](https://img.shields.io/badge/license-MIT-467b70)](LICENSE) [![Python](https://img.shields.io/badge/python-3.9%2B-3f6177)](https://www.python.org/)
+[English](README.en.md) · [快速开始](#快速开始) · [接入 Agent](#接入-agent) · [时间线指南](references/history.md#时间线)
+
+[![Tests](https://github.com/Moonawn/change-journal/actions/workflows/test.yml/badge.svg)](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) [![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-5c646e)](https://www.python.org/) [![MIT](https://img.shields.io/badge/license-MIT-99412d)](LICENSE)
 
 </div>
 
@@ -16,7 +17,7 @@
 
 ## 运行示例
 
-只需 Git 和 Python 3.9+。无需安装依赖、配置模型或启动服务。
+**离线验票这段代码，现在能删吗？** Git 能找到引入它的提交。沿着 Change Journal 的记录往回看，会发现码头经常断网，而退票信息只有服务器知道。团队因此决定先在本地验票，联网后再核对。
 
 ```bash
 git clone https://github.com/Moonawn/change-journal.git
@@ -24,50 +25,58 @@ cd change-journal
 python3 examples/boarding.py
 ```
 
-Windows 使用 `python examples/boarding.py` 或 `py -3 examples/boarding.py`。示例在临时目录中写入四个决定，从合并结果追溯两个分支，再读回最初的提问。退出后自动清理，不接触真实台账。
+只需 Git 和 Python 3.9+。Windows 可将 `python3` 换成 `python` 或 `py -3`。示例用虚构数据创建临时台账，从合并点回溯两条分支，最后读回最初的提问。退出时自动清理。
 
 <details>
-<summary><strong>展开示例 · 为什么保留离线验票？</strong></summary>
+<summary><strong>查看四个决定如何连成一条时间线</strong></summary>
 
-Git 能找到引入离线验票的提交。接手项目的人还有一个问题，删掉这段逻辑，乘客会遇到什么？
+![码头信号不稳定。在线核验和离线验票从同一个目标分出，最终合并为本地先验、联网再核。](assets/timeline-zh.svg)
 
-![码头断网时，在线核验和离线验票从同一目标分出，最后合并为本地先验、联网再核。](assets/timeline-zh.svg)
-
-在这个虚构项目里，码头经常断网。只查服务器，断网时乘客无法登船。只验离线票，又可能漏掉临时退票。团队最终决定先在本地验票，恢复连接后再核对。两条路径和各自的依据都保留在时间线上。
+回到最初的问题「码头断网时，乘客怎么登船？」就能看出，删掉离线验票会让登船重新依赖网络。用[分支与合并示例](references/history.md#记下理由)可以逐条重建这段历史。
 
 </details>
-
-| 想知道什么 | 从哪里开始 |
-| --- | --- |
-| 当时为什么选这个方案？ | `timeline --find "退票"` 查理由，再用 `timeline --event ID` 沿父节点回溯 |
-| 同一个问题还试过什么？ | `timeline --work-id boarding` 看已记录的分支和合并 |
-| 用户当时怎么说的？ | 按会话找轮次，用 `replay` 核对原始来源或保留的文本 |
-| 后来真的做完了吗？ | `query --path … --format text` 查验证、限制和未决动作，`show ID` 查证据 |
-| 历史记录后来变过吗？ | `seal` 留存校验清单，`verify` 检查当时记录的文件 |
 
 <a id="安装"></a>
 <a id="使用"></a>
 
 ## 快速开始
 
-在克隆目录中记录第一个选择。没有代码提交也能记录决定。
+下面的命令会写入**自己的台账**。在刚才的仓库目录中，把示例里的事项、决定和理由换成你的内容。
 
 ```bash
 python3 scripts/change_journal.py init
-python3 scripts/change_journal.py decide --work-id boarding --summary "保留离线验票" --why "码头断网时仍需登船"
+python3 scripts/change_journal.py decide --work-id boarding --summary "保留离线验票" --why "码头经常断网"
 python3 scripts/change_journal.py timeline --work-id boarding
 ```
 
-以后改变主意，将原事件 ID 传给 `--parent`，追加新决定。从同一事件继续两次会留下两条分支。重复 `--parent` 可合并来源。没有明确联系的事件按时间展示，不猜测因果。
+- **决定有变**，用 `--parent` 指向原事件，追加新决定。旧记录仍可查。
+- **方案分叉**，从同一事件分别继续。合并时重复传入 `--parent`，保留双方依据。
+- **完成实施**，用 `record` 写下结果和验证证据。决定或合并本身不会关闭待办。
 
-**决定、实施、验证各有依据。** `decide` 只表示作出了选择。执行后使用 `record` 留下实际结果。分支和合并不会自动关闭待办。[分支、合并与校验示例](references/history.md#时间线)
+| 你想查什么 | 用哪个命令 |
+| --- | --- |
+| 当时的理由 | `timeline --find "断网"` |
+| 决定从何而来 | `timeline --event ID` |
+| 同一事项的其他分支 | `timeline --work-id boarding` |
+| 验证结果和未决动作 | `query --path PATH --format text` |
+| 一条记录的完整证据 | `show ID` |
+
+表中省略了 `python3 scripts/change_journal.py`。用真实的事件 ID 或目标路径替换占位符。
+
+<a id="交给-agent"></a>
+
+## 接入 Agent
+
+> 用 change-journal 查一下，当时为什么保留离线验票？找出比较过的方案和当时的依据。有哪部分缺少记录，也请标出来。
+
+客户端需要能运行 Python，并能找到 [SKILL.md](SKILL.md)。多个客户端可以读写同一台账。每个客户端按需查询，文本摘要默认最多 3 项、2,000 字符。
 
 <details>
-<summary><strong>安装为 Skill，或让多个客户端共享同一份台账</strong></summary>
+<summary><strong>安装 Skill · macOS、Linux 和 Windows</strong></summary>
 
-若克隆目录已经放在宿主发现 Skills 的位置，直接检查宿主能否读取 [SKILL.md](SKILL.md)。首次安装也可以选择下方路径。已有同名目录时先备份，避免覆盖本地定制。
+已有克隆时，按客户端的说明注册现有目录即可。首次安装可选下面一种方式，前提是客户端支持 `~/.agents/skills/`。已有同名目录时先备份本地定制。
 
-macOS / Linux
+**macOS / Linux**
 
 ```bash
 git clone https://github.com/Moonawn/change-journal.git "$HOME/.agents/skills/change-journal"
@@ -75,7 +84,7 @@ cd "$HOME/.agents/skills/change-journal"
 python3 scripts/change_journal.py init
 ```
 
-Windows PowerShell
+**Windows PowerShell**
 
 ```powershell
 $skillDir = Join-Path $HOME '.agents/skills/change-journal'
@@ -84,63 +93,68 @@ Set-Location "$skillDir"
 python scripts/change_journal.py init
 ```
 
-默认数据目录为 `~/.local/share/change-journal/`。环境变量 `CHANGE_JOURNAL_ROOT` 或子命令前的 `--root` 可以指定其他目录。接入方需使用同一个数据目录、兼容的程序版本和相应的文件权限。宿主发现 Skill 与自动接入 Hook 是两件事。
+共享台账需要相同的数据目录、兼容的写入程序和相应的文件权限。安装 Skill 不会自动启用 Hook。详见[适配器与隐私](references/schema.md#适配器与隐私)。
+
+</details>
+
+<details>
+<summary><strong>各客户端能读取什么？</strong></summary>
+
+| 客户端 | 接入范围 |
+| --- | --- |
+| 通用 Skill / CLI | 按需读写事件，查询决定与证据 |
+| Codex | 原生会话索引与回放，可选 Hook 关联轮次、记录操作线索 |
+| Claude Code | 在支持的 JSONL 中配对用户消息和结束标记 |
+| CiNDY | 实验性 `survey` 读取会话元数据和部分变更集 |
+| Hermes | 通过 JSON 适配器写入事件，按 Profile 隔离 |
+
+共享台账不会让 Agent 自动读取其他客户端的对话。Hook 观察也不能证明任务已经完成。
 
 </details>
 
 ## 回看对话
 
-先在一份获准读取的原生 JSONL 中找词。下面的命令只读，不建立索引。
+先在一份获准读取的会话文件中查找原话。将 `session.jsonl` 换成实际文件路径。
 
 ```bash
 python3 scripts/trace_collect.py search --agent codex --file session.jsonl --find "退票"
 ```
 
-若要跨会话继续查看，使用 `collect` 建立本地轮次索引。默认保存时间、来源标识和指纹，**不保存聊天正文**。原始文件清理后，仅凭索引无法恢复原话。确需长期回看时，可明确选择 `--keep-visible` 保存可见用户文本和最终答复的本机明文副本。[导入、回放与隐私边界](references/history.md#从对话定位到决定)
-
-<a id="交给-agent"></a>
-
-## 接入 Agent
-
-> 使用 change-journal，帮我找出为什么保留离线验票。沿历史记录还原当时的约束和其他方案，列出证据。没有记录的部分请说明缺口。
-
-| 接入方式 | 能做到什么 |
+| 操作 | 本地保留什么 |
 | --- | --- |
-| 通用 Skill / CLI | 能运行 Python 的客户端可按需记录和读取同一台账。查询默认最多 3 项、2,000 字符 |
-| Codex | 原生会话索引与回放。可选 Hook 关联轮次，保留可能发生过操作的线索 |
-| Claude Code | 支持指定的 JSONL 会话格式，按用户消息和结束标记配对 |
-| CiNDY | 实验性 `survey` 可读会话元数据和部分变更集 |
-| Hermes | 通过 JSON 适配器写入事件，按 Profile 隔离 |
+| `search --file` | 只读，终端会显示命中片段 |
+| `collect` | 轮次标识、时间和内容指纹。原文件丢失后，索引无法恢复原话 |
+| `collect --keep-visible` | 额外保存用户可见文本和最终答复的**明文副本** |
 
-共享台账不会让其他 Agent 自动读取聊天或执行任务。Hook 观察不能证明任务完成。[接入细节](references/schema.md#适配器与隐私)
+用 `replay` 回看原始文件或已保留的文本。详见[从对话定位到决定](references/history.md#从对话定位到决定)。
+
+## 数据与隐私
+
+默认台账在 `~/.local/share/change-journal/`。可设置 `CHANGE_JOURNAL_ROOT`，或在子命令前传入 `--root`。建议把不同授权范围的台账分开，放在代码仓库之外。
+
+**程序不会自动上传台账。** 事件和查询结果可能包含主机名、文件路径或会话标识。分享截图、提交 Issue 或让外部模型读取前，请检查内容。公开示例请使用虚构数据。
 
 <details>
-<summary><strong>数据、备份和更新</strong></summary>
+<summary><strong>文件位置、完整性校验与升级</strong></summary>
 
 ```text
 journal/
 ├── events/          追加的变更和决定
 ├── turns/           显式导入的轮次索引
-├── clips/           按需保留的可见文本
+├── clips/           可选的明文副本
 ├── views/           可重建的 Markdown 审阅页
 ├── registry.json    路径归属
 └── work-items.json  可选的历史归类
 ```
 
-运行 `python3 scripts/change_journal.py render` 后打开 `views/00_审阅入口_REVIEW.md`。视图反映上次生成时的状态。`query` 和 `timeline` 直接读取事件。
-
-追加写入保留旧事件。父节点指纹和独立校验清单能发现部分事后改动。拥有写权限的人仍可修改本机文件。重要清单和备份请单独保管。程序不自动上传记录，脱敏也无法保证输入可公开。
-
-更新前备份程序、数据和宿主配置，记下当前提交。仅在无本地修改的克隆中使用 `git pull --ff-only`。更新后运行 `doctor` 和一次真实查询。回退代码不会撤销历史事实。旧版可能不理解新字段，勿混用写入程序。
+- **审阅**　运行 `python3 scripts/change_journal.py render` 后打开 `views/00_审阅入口_REVIEW.md`。视图反映上次生成时的状态。`query` 和 `timeline` 直接读取事件。
+- **校验**　用 `seal` 创建独立清单，再用 `verify` 检查已记录文件。写权限仍允许修改本地文件，请独立保管清单和备份。详见[完整性校验](references/history.md#防止静默改写)。
+- **升级**　备份程序、数据和宿主配置，记下当前提交。仅在干净的克隆中运行 `git pull --ff-only`。随后运行 `doctor` 和一次已知查询。回退代码会保留已写入的事件，避免混用不兼容的写入版本。
 
 </details>
 
 ## 参与开发
 
-```bash
-python3 -m unittest discover -s tests -v
-```
-
-[持续集成](https://github.com/Moonawn/change-journal/actions/workflows/test.yml)覆盖 Linux、macOS 和 Windows。真实宿主测试需单独启用。[贡献与测试指南](CONTRIBUTING.md) · [事件规范](references/schema.md) · [MIT 许可证](LICENSE)
+[贡献与测试](CONTRIBUTING.md#如何参与) · [事件规范](references/schema.md) · [持续集成](https://github.com/Moonawn/change-journal/actions/workflows/test.yml) · [MIT 许可证](LICENSE)
 
 Copyright © 2026 Moonawn
